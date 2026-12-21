@@ -18,7 +18,7 @@ Vercel deployment hostnames are allowlisted using its system variables. Localhos
 
 ## Commands
 
-Use the install, development, and validation commands in the root README. `pnpm run format` invokes the formatter; review its changes before committing. There is no separate lint command.
+Use Node.js 24+ for the existing test-runner flags. CI validates on Node.js 24. Use the install, development, and validation commands in the root README. `pnpm run format` invokes the formatter; review its changes before committing. There is no separate lint command.
 
 Database tests are isolated and do not validate hosted authentication, provider availability, or multi-connection concurrency. Provider tests use mocked responses rather than real billable calls. Browser acceptance remains necessary for authenticated end-to-end behavior.
 

@@ -44,7 +44,7 @@ Extraction is advisory. A confidence score never grants approval. Unknown dates 
 
 ## Run locally
 
-Prerequisites: Node.js 22.18+ and pnpm 10.34.3 (the repository toolchain).
+Prerequisites: Node.js 24+ for development and the test runner, and pnpm 10.34.3. The application package declares a Node.js 22.18+ runtime minimum; its existing test-isolation flag requires a newer Node release.
 
 ```sh
 git clone https://github.com/debpratim07/SENTINEL-SIH-2026.git
