@@ -1,17 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
-import { useRole } from '../context/RoleContext'
+import { useConnectedProject } from '../context/ConnectedProjectContext'
+import { shellNavVisible } from '../lib/connected-shell'
+import { canCaptureProgress } from '../lib/manual-capture'
 import {
   LayoutDashboard,
   ClipboardCheck,
-  BarChart3,
   CalendarDays,
   ListChecks,
-  AlertTriangle,
-  TrendingUp,
-  ShieldCheck,
-  BookOpen,
   ScrollText,
   Settings2,
   ChevronLeft,
@@ -19,6 +16,12 @@ import {
   ChevronDown,
   PlusCircle,
   FolderOpen,
+  FileText,
+  AlertTriangle,
+  ChartNoAxesCombined,
+  DatabaseZap,
+  BrainCircuit,
+  Cable,
 } from 'lucide-react'
 
 // ── Logo — exact supplied artwork, ~12% reduced ──────────────────────────────
@@ -112,8 +115,9 @@ const navGroups: NavGroup[] = [
   {
     label: 'EXECUTION',
     items: [
-      { id: 'actuals', label: 'Actuals', icon: ClipboardCheck },
-      { id: 'reports', label: 'Reports', icon: BarChart3 },
+      { id: 'reports', label: 'Reports', icon: FileText },
+      { id: 'actuals', label: 'Verified Actuals', icon: ClipboardCheck },
+      { id: 'exceptions', label: 'Exceptions', icon: AlertTriangle },
     ],
   },
   {
@@ -122,22 +126,20 @@ const navGroups: NavGroup[] = [
   },
   {
     label: 'REVIEW',
-    items: [
-      { id: 'review-queue', label: 'Review Queue', icon: ListChecks },
-      { id: 'exceptions', label: 'Exceptions', icon: AlertTriangle },
-    ],
+    items: [{ id: 'review-queue', label: 'Review Queue', icon: ListChecks }],
   },
   {
-    label: 'INSIGHTS',
+    label: 'INTELLIGENCE',
     items: [
-      { id: 'performance', label: 'Performance', icon: TrendingUp },
-      { id: 'data-quality', label: 'Data Quality', icon: ShieldCheck },
-      { id: 'exec-knowledge', label: 'Execution Knowledge', icon: BookOpen },
+      { id: 'performance', label: 'Performance', icon: ChartNoAxesCombined },
+      { id: 'data-quality', label: 'Data Quality', icon: DatabaseZap },
+      { id: 'execution-knowledge', label: 'Execution Knowledge', icon: BrainCircuit },
     ],
   },
   {
     label: 'SYSTEM',
     items: [
+      { id: 'integrations', label: 'Integrations', icon: Cable },
       { id: 'audit-log', label: 'Audit Log', icon: ScrollText },
       { id: 'admin', label: 'Administration', icon: Settings2 },
     ],
@@ -217,15 +219,38 @@ interface SidebarProps {
   activeNav: string
   onNavChange: (id: string) => void
   onCaptureProgress?: () => void
+  mobileOpen?: boolean
+  onMobileClose?: () => void
 }
 
-export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, onCaptureProgress }: SidebarProps) {
+export default function Sidebar({ collapsed: desktopCollapsed, onToggle, activeNav, onNavChange, onCaptureProgress, mobileOpen=false, onMobileClose }: SidebarProps) {
+  const collapsed = mobileOpen ? false : desktopCollapsed
+  const sidebarRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!mobileOpen) return
+    const previous = document.activeElement as HTMLElement | null
+    const controls = () => [...(sidebarRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], select, input') ?? [])]
+    controls()[0]?.focus()
+    function keydown(event: KeyboardEvent) {
+      if (event.key === 'Escape') { onMobileClose?.(); return }
+      if (event.key !== 'Tab') return
+      const items = controls(); const first = items[0]; const last = items.at(-1)
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+    }
+    window.addEventListener('keydown', keydown)
+    return () => { window.removeEventListener('keydown', keydown); previous?.focus() }
+  }, [mobileOpen, onMobileClose])
   const [projectOpen, setProjectOpen] = useState(false)
-  const { canSeeNav, can } = useRole()
-  const showCapture = can('capture')
+  const access = useConnectedProject()
+  const showCapture = canCaptureProgress(access.role)
 
-  return (
+  return (<>
+    {mobileOpen&&<button className="mobile-sidebar-backdrop" aria-label="Close navigation" onClick={onMobileClose}/>}
     <aside
+      ref={sidebarRef}
+      id="primary-sidebar"
+      className={`app-sidebar ${mobileOpen?'is-mobile-open':''}`}
       aria-label="Primary navigation"
       style={{
         width: collapsed ? 72 : 248,
@@ -235,7 +260,7 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
         WebkitBackdropFilter: 'var(--backdrop)',
         borderRight: '1px solid var(--c-border)',
         boxShadow: 'var(--c-shadow-glass)',
-        transition: 'width 220ms ease-out, min-width 220ms ease-out',
+        transition: 'transform 180ms ease-out',
         display: 'flex',
         flexDirection: 'column',
         height: '100vh',
@@ -264,7 +289,7 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
         }}
       >
         {collapsed ? (
-          <NavTooltip label="Infrastructure Expansion">
+          <NavTooltip label={access.project?.name ?? 'Project'}>
             <div className="flex justify-center">
               <div
                 className="flex h-9 w-9 items-center justify-center rounded-[10px]"
@@ -285,7 +310,8 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
             <button
               className="flex w-full items-center justify-between rounded-[8px] px-2 py-1.5 text-left transition-colors duration-150"
               onClick={() => setProjectOpen((o) => !o)}
-              aria-expanded={projectOpen}
+              aria-expanded={access.projects.length > 1 ? projectOpen : undefined}
+              disabled={access.projects.length <= 1}
               onMouseEnter={(e) =>
                 ((e.currentTarget as HTMLButtonElement).style.background = 'var(--c-border)')
               }
@@ -297,9 +323,9 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
                 className="text-[13px] font-medium leading-[18px]"
                 style={{ color: 'var(--c-text)' }}
               >
-                Infrastructure Expansion
+                {access.project?.name}
               </span>
-              <ChevronDown
+              {access.projects.length > 1 && <ChevronDown
                 size={13}
                 strokeWidth={2}
                 style={{
@@ -309,27 +335,17 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
                   flexShrink: 0,
                   marginLeft: 4,
                 }}
-              />
+              />}
             </button>
-            {projectOpen && (
-              <button
-                className="mt-0.5 flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left transition-colors duration-150"
-                onMouseEnter={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background = 'var(--c-border)')
-                }
-                onMouseLeave={(e) =>
-                  ((e.currentTarget as HTMLButtonElement).style.background = 'transparent')
-                }
-              >
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: 'var(--c-border-strong)' }}
-                />
-                <span className="text-[12px]" style={{ color: 'var(--c-muted)' }}>
-                  Project Alpha
-                </span>
+            {projectOpen && access.projects.length > 1 && access.projects.map(project => (
+              <button key={project.id} className="mt-0.5 flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left transition-colors duration-150"
+                onClick={() => { access.selectProject(project.id); setProjectOpen(false) }}
+                aria-current={project.id === access.project?.id ? 'true' : undefined}
+                style={{ color: project.id === access.project?.id ? '#F46F29' : 'var(--c-muted)' }}>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: project.id === access.project?.id ? '#F46F29' : 'var(--c-border-strong)' }} />
+                <span className="truncate text-[12px]">{project.name}</span>
               </button>
-            )}
+            ))}
           </div>
         )}
       </div>
@@ -348,7 +364,7 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
         }
       >
         {navGroups
-          .map((group) => ({ ...group, items: group.items.filter((item) => canSeeNav(item.id)) }))
+          .map((group) => ({ ...group, items: group.items.filter((item) => shellNavVisible(access.role, item.id)) }))
           .filter((group) => group.items.length > 0)
           .map((group, groupIdx) => (
           <div key={group.label} className="mb-1">
@@ -373,7 +389,7 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
               const navButton = (
                 <button
                   key={item.id}
-                  onClick={() => onNavChange(item.id)}
+                  onClick={() => { onNavChange(item.id); onMobileClose?.() }}
                   aria-current={isActive ? 'page' : undefined}
                   className="relative flex w-full items-center transition-colors duration-150"
                   style={{
@@ -442,7 +458,7 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
         {showCapture && (collapsed ? (
           <NavTooltip label="Capture Progress">
             <button
-              onClick={onCaptureProgress}
+              onClick={() => { onCaptureProgress?.(); onMobileClose?.() }}
               className="flex w-full items-center justify-center rounded-[10px] transition-all duration-[180ms] hover:opacity-90 active:scale-[0.99]"
               style={{
                 height: 42,
@@ -456,7 +472,7 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
           </NavTooltip>
         ) : (
           <button
-            onClick={onCaptureProgress}
+            onClick={() => { onCaptureProgress?.(); onMobileClose?.() }}
             className="flex w-full items-center justify-center gap-2 rounded-[10px] text-[13px] font-semibold text-white transition-all duration-[180ms] hover:scale-[1.01] hover:opacity-90 active:scale-[0.99]"
             style={{
               height: 42,
@@ -497,5 +513,6 @@ export default function Sidebar({ collapsed, onToggle, activeNav, onNavChange, o
         </div>
       </div>
     </aside>
+  </>
   )
 }

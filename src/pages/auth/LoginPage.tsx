@@ -1,8 +1,12 @@
-import { useState } from 'react'
+import { HeroFlow } from '../../components/industrial-flow/HeroFlow'
+import { LoaderArtwork } from '../../components/industrial-flow/PipelineLoader'
+import { useEffect, useState } from 'react'
 import { Eye, EyeOff, ArrowLeft } from 'lucide-react'
+import { useConnectedAuth } from '../../context/ConnectedAuthContext'
+import { validateRecoveryEmail } from '../../lib/auth-recovery'
 
 interface Props {
-  onLogin: () => void
+  initialError?: string
 }
 
 function SentinelFullLogo() {
@@ -36,20 +40,21 @@ function SentinelFullLogo() {
 
 type LoginView = 'login' | 'forgot'
 
-export default function LoginPage({ onLogin }: Props) {
+export default function LoginPage({ initialError = '' }: Props) {
+  const auth = useConnectedAuth()
   const [view, setView] = useState<LoginView>('login')
-  const [email, setEmail] = useState('arjun.mehta@sentinel.demo')
-  const [password, setPassword] = useState('sentinel123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [rememberMe, setRememberMe] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [forgotEmail, setForgotEmail] = useState('')
-  const [forgotSent, setForgotSent] = useState(false)
+  const [error, setError] = useState(initialError)
+  const [recoverySent, setRecoverySent] = useState(false)
 
-  const DEMO_EMAIL = 'arjun.mehta@sentinel.demo'
+  useEffect(() => {
+    if (new URL(window.location.href).searchParams.get('recover') === '1') setView('forgot')
+  }, [])
 
-  function handleSignIn(e: React.FormEvent) {
+  async function handleSignIn(e: React.FormEvent) {
     e.preventDefault()
     setError('')
     if (!email || !password) {
@@ -57,19 +62,26 @@ export default function LoginPage({ onLogin }: Props) {
       return
     }
     setLoading(true)
-    setTimeout(() => {
-      if (email === DEMO_EMAIL) {
-        onLogin()
-      } else {
-        setLoading(false)
-        setError('Invalid credentials. Use arjun.mehta@sentinel.demo / sentinel123 for the demo.')
-      }
-    }, 900)
+    try {
+      if (!auth.configured) throw new Error('The project connection is not configured. Contact your project administrator.')
+      await auth.signIn(email.trim(), password)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to sign in. Please try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  function handleForgot(e: React.FormEvent) {
-    e.preventDefault()
-    setForgotSent(true)
+  async function handleRecovery(e: React.FormEvent) {
+    e.preventDefault(); setError('')
+    if (!validateRecoveryEmail(email)) { setError('Enter a valid email address.'); return }
+    setLoading(true)
+    try {
+      await auth.requestPasswordReset(email.trim().toLowerCase())
+      setRecoverySent(true)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to request password recovery. Please try again.')
+    } finally { setLoading(false) }
   }
 
   const fieldStyle = {
@@ -88,7 +100,7 @@ export default function LoginPage({ onLogin }: Props) {
 
   return (
     <div
-      className="flex min-h-screen items-center justify-center"
+      className="auth-login-page flex min-h-screen items-center justify-center"
       style={{ background: 'var(--c-page)', position: 'relative', overflow: 'hidden' }}
     >
       {/* Ambient warm glow — extremely restrained */}
@@ -105,7 +117,9 @@ export default function LoginPage({ onLogin }: Props) {
         }}
       />
 
-      <div style={{ width: '100%', maxWidth: 460, padding: '0 24px', position: 'relative', zIndex: 1 }}>
+      <div className="auth-experience">
+      <section className="auth-story" aria-label="SENTINEL execution workflow"><p className="auth-story-eyebrow">EXECUTION IN FLOW</p><h2>Field evidence. <br/>Human verification. <br/><span>Schedule truth.</span></h2><HeroFlow title="Field observations moving through a controlled verification workflow"/><p>Capture the original observation. Let an authorized human verify the L6 activity and date. Keep the execution record traceable.</p><div className="auth-story-foot">CAPTURE <span>→</span> REVIEW <span>→</span> VERIFY <span>→</span> TRACE</div></section>
+      <div className="auth-login-wrap" style={{ width: '100%', maxWidth: 480, padding: '0 24px', position: 'relative', zIndex: 1 }}>
         {/* Logo + tagline */}
         <div className="mb-7 flex flex-col items-center gap-3" style={{ color: 'var(--c-text)' }}>
           <SentinelFullLogo />
@@ -116,7 +130,7 @@ export default function LoginPage({ onLogin }: Props) {
 
         {view === 'login' ? (
           <div
-            className="rounded-[18px] p-9"
+            className="auth-login-card rounded-[18px] p-9"
             style={{
               background: 'var(--c-card)',
               border: '1px solid var(--c-border)',
@@ -132,15 +146,16 @@ export default function LoginPage({ onLogin }: Props) {
 
             <form onSubmit={handleSignIn} noValidate>
               <div className="mb-4">
-                <label className="mb-1.5 block text-[12px] font-semibold" style={{ color: 'var(--c-text)' }}>
+                <label htmlFor="login-email" className="mb-1.5 block text-[12px] font-semibold" style={{ color: 'var(--c-text)' }}>
                   Email
                 </label>
                 <input
+                  aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} id="login-email"
                   type="email"
                   autoComplete="email"
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setError('') }}
-                  placeholder="arjun.mehta@sentinel.demo"
+                  placeholder="your@email.com"
                   style={fieldStyle}
                   onFocus={(e) => { e.target.style.borderColor = 'rgba(244,111,41,0.45)'; e.target.style.boxShadow = '0 0 0 3px rgba(244,111,41,0.08)' }}
                   onBlur={(e) => { e.target.style.borderColor = 'var(--c-border)'; e.target.style.boxShadow = 'none' }}
@@ -150,7 +165,7 @@ export default function LoginPage({ onLogin }: Props) {
 
               <div className="mb-5">
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-[12px] font-semibold" style={{ color: 'var(--c-text)' }}>
+                  <label htmlFor="login-password" className="text-[12px] font-semibold" style={{ color: 'var(--c-text)' }}>
                     Password
                   </label>
                   <button
@@ -164,6 +179,7 @@ export default function LoginPage({ onLogin }: Props) {
                 </div>
                 <div className="relative">
                   <input
+                    aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     value={password}
@@ -190,29 +206,15 @@ export default function LoginPage({ onLogin }: Props) {
                 <div
                   className="mb-4 rounded-[8px] px-3 py-2.5 text-[12px]"
                   style={{ background: 'rgba(220,38,38,0.08)', border: '1px solid rgba(220,38,38,0.18)', color: '#DC2626' }}
-                  role="alert"
+                  id="login-error" role="alert"
                 >
                   {error}
                 </div>
               )}
 
-              <div className="mb-5 flex items-center gap-2">
-                <input
-                  id="remember-me"
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 rounded"
-                  style={{ accentColor: '#F46F29' }}
-                />
-                <label htmlFor="remember-me" className="text-[13px]" style={{ color: 'var(--c-muted)' }}>
-                  Remember me
-                </label>
-              </div>
-
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || !auth.configured}
                 className="w-full rounded-[10px] py-3 text-[14px] font-semibold text-white transition-all duration-150 hover:opacity-90 active:scale-[0.99] disabled:opacity-60"
                 style={{
                   background: loading ? '#F46F29' : 'linear-gradient(135deg, #F46F29 0%, #F59B4C 100%)',
@@ -222,10 +224,7 @@ export default function LoginPage({ onLogin }: Props) {
               >
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
-                    <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none">
-                      <circle cx="12" cy="12" r="10" stroke="rgba(255,255,255,0.3)" strokeWidth="3" />
-                      <path d="M12 2a10 10 0 0 1 10 10" stroke="white" strokeWidth="3" strokeLinecap="round" />
-                    </svg>
+                    <LoaderArtwork className="button-loader"/>
                     Signing in...
                   </span>
                 ) : (
@@ -235,41 +234,16 @@ export default function LoginPage({ onLogin }: Props) {
             </form>
 
             <p className="mt-5 text-center text-[11px]" style={{ color: 'var(--c-subtle)' }}>
-              Demo credentials are prefilled
+              Sign in with your SENTINEL project account to capture field progress, review events, and inspect verified schedule records.
             </p>
-          </div>
-        ) : forgotSent ? (
-          <div
-            className="rounded-[18px] p-8 text-center"
-            style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', boxShadow: '0 8px 40px rgba(0,0,0,0.10)' }}
-          >
-            <div
-              className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full"
-              style={{ background: 'rgba(244,111,41,0.10)' }}
-            >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F46F29" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-            </div>
-            <h2 className="mb-2 text-[18px] font-bold" style={{ color: 'var(--c-text)' }}>Check your email</h2>
-            <p className="mb-6 text-[13px]" style={{ color: 'var(--c-muted)' }}>
-              If {forgotEmail} has a SENTINEL account, a reset link will be sent. This is a prototype — no real email is delivered.
-            </p>
-            <button
-              onClick={() => { setView('login'); setForgotSent(false); setForgotEmail('') }}
-              className="text-[13px] font-medium hover:underline"
-              style={{ color: '#F46F29' }}
-            >
-              Back to Sign In
-            </button>
           </div>
         ) : (
           <div
-            className="rounded-[18px] p-8"
+            className="auth-login-card rounded-[18px] p-8"
             style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', boxShadow: '0 8px 40px rgba(0,0,0,0.10)' }}
           >
             <button
-              onClick={() => setView('login')}
+              onClick={() => { setView('login'); setRecoverySent(false); setError(''); window.history.replaceState(null,'','/') }}
               className="mb-5 flex items-center gap-1.5 text-[13px] hover:opacity-70"
               style={{ color: 'var(--c-muted)' }}
             >
@@ -277,39 +251,20 @@ export default function LoginPage({ onLogin }: Props) {
               Back to Sign In
             </button>
             <h1 className="mb-1.5 text-[20px] font-bold tracking-[-0.02em]" style={{ color: 'var(--c-text)' }}>
-              Reset your password
+              {recoverySent ? 'Check your email' : 'Reset your password'}
             </h1>
-            <p className="mb-6 text-[13px]" style={{ color: 'var(--c-muted)' }}>
-              Enter your email address and we'll send a reset link.
-            </p>
-            <form onSubmit={handleForgot} noValidate>
-              <div className="mb-5">
-                <label className="mb-1.5 block text-[12px] font-semibold" style={{ color: 'var(--c-text)' }}>
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="your@email.com"
-                  style={fieldStyle}
-                  onFocus={(e) => { e.target.style.borderColor = 'rgba(244,111,41,0.45)'; e.target.style.boxShadow = '0 0 0 3px rgba(244,111,41,0.08)' }}
-                  onBlur={(e) => { e.target.style.borderColor = 'var(--c-border)'; e.target.style.boxShadow = 'none' }}
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full rounded-[10px] py-3 text-[14px] font-semibold text-white transition-all hover:opacity-90"
-                style={{ background: 'linear-gradient(135deg, #F46F29 0%, #F59B4C 100%)', boxShadow: '0 2px 10px rgba(244,111,41,0.26)' }}
-              >
-                Send Reset Link
-              </button>
-            </form>
-            <p className="mt-4 text-center text-[11px]" style={{ color: 'var(--c-subtle)' }}>
-              Prototype — no real email is delivered
-            </p>
+            {recoverySent ? <p className="mb-2 text-[13px] leading-5" role="status" style={{ color: 'var(--c-muted)' }}>
+              If an account exists for this email, a password recovery link has been sent. Open it on this device to continue securely.
+            </p> : <form onSubmit={handleRecovery} noValidate>
+              <p className="mb-5 text-[13px] leading-5" style={{ color: 'var(--c-muted)' }}>Enter your account email. SENTINEL will send a secure recovery link through Supabase Auth.</p>
+              <label htmlFor="recovery-email" className="mb-1.5 block text-[12px] font-semibold" style={{color:'var(--c-text)'}}>Email</label>
+              <input aria-label="Recovery email" aria-invalid={!!error} aria-describedby={error ? 'recovery-error' : undefined} id="recovery-email" type="email" autoComplete="email" value={email} onChange={e=>{setEmail(e.target.value);setError('')}} placeholder="your@email.com" style={fieldStyle}/>
+              {error&&<div id="recovery-error" className="my-4 rounded-[8px] px-3 py-2.5 text-[12px]" role="alert" style={{background:'rgba(220,38,38,.08)',color:'#DC2626'}}>{error}</div>}
+              <button type="submit" disabled={loading||!auth.configured} className="mt-5 w-full rounded-[10px] py-3 text-[14px] font-semibold text-white disabled:opacity-60" style={{background:'linear-gradient(135deg,#F46F29,#F59B4C)'}}>{loading?'Sending secure link…':'Send recovery link'}</button>
+            </form>}
           </div>
         )}
+      </div>
       </div>
     </div>
   )
