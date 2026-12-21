@@ -82,7 +82,7 @@ Database tests use isolated PGlite instances; they do not require or modify host
 
 ## Configuration and capability boundaries
 
-The default extraction path is deterministic. An optional server-only OpenAI-compatible structured-output adapter uses `SENTINEL_AI_ENDPOINT`, `SENTINEL_AI_KEY`, and `SENTINEL_AI_MODEL`. It validates exact evidence and project activity IDs, and explicitly falls back when unavailable or unsuccessful. A live provider is not required to run SENTINEL; Gemini is not integrated as a dedicated provider.
+The default extraction path is deterministic. Optional server-only Groq extraction uses `SENTINEL_AI_PROVIDER=groq` and `GROQ_API_KEY`, with the fixed `openai/gpt-oss-20b` model. Keep the Groq account on its Free plan; the application cannot enforce provider billing. The legacy compatible adapter remains available through `SENTINEL_AI_ENDPOINT`, `SENTINEL_AI_KEY`, and `SENTINEL_AI_MODEL`. It validates exact evidence and project activity IDs, and explicitly falls back when unavailable or unsuccessful. A live provider is not required to run SENTINEL; Gemini is not integrated as a dedicated provider.
 
 Uploads are limited to 4 MB and 50,000 extracted characters. PDF support reads embedded text, without scanned-document OCR. Original binary uploads are processed transiently; extracted text, metadata, and source hashes are retained.
 
